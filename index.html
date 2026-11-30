@@ -491,6 +491,16 @@ body {
   .message-form .neu-circle-btn { width: 36px; height: 36px; font-size: 15px; }
   .message-form .neu-input { padding: 9px 12px; }
 }
+
+@keyframes typingBounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes caretBlink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+.typing-dots { display: inline-flex; align-items: center; gap: 3px; margin-left: 5px; vertical-align: middle; }
+.typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: inline-block; animation: typingBounce 1.1s infinite ease-in-out; }
+.typing-dots i:nth-child(2) { animation-delay: 0.16s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.32s; }
+.typing-bubble { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 14px; border-bottom-left-radius: 4px; background: var(--theirs-bg, var(--surface)); box-shadow: var(--neu-xs); font-size: 13px; font-weight: 600; color: var(--muted); }
+.peer-status.typing { color: var(--accent); }
+.msg.streaming .msg-text::after { content: "▍"; color: var(--accent); margin-left: 2px; animation: caretBlink 0.75s infinite; }
   </style>
 </head>
 <body>
@@ -992,6 +1002,7 @@ body {
       serverTime: '',
       isOffline: !navigator.onLine,
       isSyncing: false,
+      typingByChat: {},
     };
 
     function loadCache() {
@@ -1169,8 +1180,6 @@ body {
       return chats;
     }
 
-
-
 // Скачивание через родительское окно (работает и в веб-версии, и внутри index.php)
     function directDownload(url, fileName) {
       if (!url) return;
@@ -1194,7 +1203,6 @@ body {
       a.click();
       a.remove();
     }
-
 
     // Оформление, UI и форматирование
     function esc(str) {
@@ -1356,23 +1364,20 @@ body {
           });
         });
       },
-      updateChatHeader(chat) {
+      updateChatHeader(chat, typingText = '') {
         if (!chat) return;
         const name = chat.peer_display_name || chat.peer_username || 'Чат';
         $('chat-peer-name').textContent = name;
         $('chat-peer-avatar').innerHTML = avatarInnerHtml(name, chat.peer_avatar_url, Number(chat.peer_online) === 1);
-
         const statusEl = $('chat-peer-status');
-        statusEl.classList.remove('online', 'offline');
+        statusEl.classList.remove('online', 'offline', 'typing');
         if (state.isOffline) {
-          statusEl.textContent = 'офлайн • ждём сеть';
-          statusEl.classList.add('offline');
+          statusEl.textContent = 'офлайн • ждём сеть'; statusEl.classList.add('offline');
+        } else if (typingText) {
+          statusEl.innerHTML = esc(typingText) + '<span class="typing-dots"><i></i><i></i><i></i></span>'; statusEl.classList.add('typing');
         } else if (Number(chat.peer_online) === 1) {
-          statusEl.textContent = 'в сети';
-          statusEl.classList.add('online');
-        } else {
-          statusEl.textContent = '@' + (chat.peer_username || '');
-        }
+          statusEl.textContent = 'в сети'; statusEl.classList.add('online');
+        } else { statusEl.textContent = '@' + (chat.peer_username || ''); }
       },
       openChatView(chat) {
         $('app-screen').classList.add('chat-open');
@@ -1398,7 +1403,7 @@ body {
         $('img-lightbox').classList.add('hidden');
         $('lightbox-img').src = '';
       },
-      renderMessages(messages, myUserId, forceScroll = false, peerLastReadId = 0, onMessageClick = null) {
+      renderMessages(messages, myUserId, forceScroll = false, peerLastReadId = 0, onMessageClick = null, typingText = '') {
         const list = $('messages-list');
         const wasNearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 90;
 
@@ -1410,7 +1415,7 @@ body {
 
         const readLimit = Number(peerLastReadId || 0);
         const renderKey = messages
-          .map((m) => `${m.chat_id}:${m.id}:${m.pending ? 'p' : 's'}:${m.body}:${m.edited_at || ''}:${m.reply_body || ''}:${Number(m.id) <= readLimit ? 1 : 0}`)
+          .map((m) => `${m.chat_id}:${m.id}:${m.pending ? 'p' : 's'}:${m.body}:${m.edited_at || ''}:${m.is_streaming || 0}:${m.reply_body || ''}:${typingText || ''}:${Number(m.id) <= readLimit ? 1 : 0}`)
           .join('|');
 
         if (list.dataset.renderKey === renderKey) {
@@ -1421,7 +1426,8 @@ body {
 
         list.innerHTML = messages.map((m) => {
           const isMine = Number(m.sender_id) === Number(myUserId);
-          const cls = `${isMine ? 'mine' : 'theirs'}${m.pending ? ' pending' : ''}`;
+          const isStream = !isMine && Number(m.is_streaming) === 1;
+          const cls = `${isMine ? 'mine' : 'theirs'}${m.pending ? ' pending' : ''}${isStream ? ' streaming' : ''}`;
 
           let replyHtml = '';
           if (m.reply_to_id) {
@@ -1441,7 +1447,13 @@ body {
             }
           }
 
-          const textHtml = m.body ? `<div class="msg-text">${formatMessageBody(m.body)}</div>` : '';
+          let displayBody = m.body || '';
+          if (isStream) {
+            if (streamAnim.id !== Number(m.id)) { streamAnim.id = Number(m.id); streamAnim.shown = Math.min(8, displayBody.length); }
+            streamAnim.target = displayBody;
+            displayBody = displayBody.slice(0, streamAnim.shown);
+          }
+          const textHtml = displayBody ? `<div class="msg-text">${formatMessageBody(displayBody)}</div>` : '';
           const editedHtml = m.edited_at ? '<span>ред.</span>' : '';
           let checksHtml = '';
           if (isMine) {
@@ -1454,7 +1466,23 @@ body {
           }
 
           return `<div class="msg ${cls}" data-msg-id="${m.id}">${replyHtml}${mediaHtml}${textHtml}<div class="msg-meta">${editedHtml}<span>${esc(formatTime(m.created_at))}</span>${checksHtml}</div></div>`;
-        }).join('');
+        }).join('') + (typingText && !messages.some(m => Number(m.is_streaming) === 1) ? `<div class="typing-bubble"><span>${esc(typingText)}</span><span class="typing-dots"><i></i><i></i><i></i></span></div>` : '');
+
+        const stMsg = messages.find(m => Number(m.is_streaming) === 1);
+        if (stMsg) {
+          if (!streamAnim.timer) {
+            streamAnim.timer = setInterval(() => {
+              if (streamAnim.shown >= streamAnim.target.length) return;
+              const step = Math.max(2, Math.ceil((streamAnim.target.length - streamAnim.shown) / 6));
+              streamAnim.shown = Math.min(streamAnim.target.length, streamAnim.shown + step);
+              const box = list.querySelector(`.msg[data-msg-id="${streamAnim.id}"] .msg-text`);
+              if (box) {
+                box.innerHTML = formatMessageBody(streamAnim.target.slice(0, streamAnim.shown));
+                if (list.scrollHeight - list.scrollTop - list.clientHeight < 120) list.scrollTop = list.scrollHeight;
+              }
+            }, 28);
+          }
+        } else if (streamAnim.timer) { clearInterval(streamAnim.timer); streamAnim.timer = null; streamAnim.id = 0; }
 
         list.querySelectorAll('.msg-img').forEach((img) => {
           img.addEventListener('click', (e) => {
@@ -1588,6 +1616,7 @@ body {
     let appearance = loadAppearance();
     let activeEmojiCat = 'faces';
     const tempIdMap = {};
+    let streamAnim = { id: 0, target: '', shown: 0, timer: null };
 
     function loadRecentEmojis() {
       try {
@@ -1764,6 +1793,42 @@ body {
       const isBotChat = Boolean(activeChat && activeChat.peer_username === 'gemini');
       ui.showMsgMenu(msg, isMine, isMine || isBotChat);
     }
+    async function runApkBotCmd(text) {
+      const t = text.trim(); if (!t.startsWith('/')) return null;
+      const m = t.match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/); if (!m) return null;
+      const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim(), NK = 'myserv_bot_notes';
+      const getN = () => { try { return JSON.parse(localStorage.getItem(NK) || '[]'); } catch (e) { return []; } };
+      const saveN = (a) => localStorage.setItem(NK, JSON.stringify(a));
+      if (cmd === 'help' || cmd === 'команды') {
+        return '**Команды (работают даже в офлайне):**\n• `/calc 125*8+50` — калькулятор\n• `/pass 16` — генератор пароля\n• `/note текст` — заметка (`/note del 1` — удалить)\n• `/notes` — все заметки\n• `/theme dark|light|midnight|emerald|violet|sunset|cyber` — тема\n• `/status` — статус сети, очереди и кеша\n• `/ping` — пинг до сервера\n• `/clear` — очистить чат\n• `/img описание` — картинка (при наличии на сервере)';
+      }
+      if (cmd === 'calc' || cmd === 'счет') {
+        const cl = arg.replace(/,/g, '.').replace(/\s+/g, '');
+        if (!cl || /[^0-9+\-*\/().]/.test(cl)) return 'Пример: `/calc (250+150)*2`';
+        try { const v = Function('"use strict";return (' + cl + ')')(); return (typeof v === 'number' && isFinite(v)) ? `🧮 **${arg}** = **${v}**` : 'Ошибка расчёта'; } catch (e) { return 'Ошибка в выражении'; }
+      }
+      if (cmd === 'pass' || cmd === 'пароль') {
+        const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*', n = Math.min(48, Math.max(8, parseInt(arg, 10) || 16)), ar = new Uint32Array(n);
+        crypto.getRandomValues(ar);
+        return '🔐 Пароль:\n```text\n' + Array.from(ar, x => ch[x % ch.length]).join('') + '\n```';
+      }
+      if (cmd === 'note' || cmd === 'заметка') {
+        const l = getN(); if (!arg) return 'Напиши: `/note текст` или `/note del 1`';
+        const dm = arg.match(/^(?:del|удалить)\s+(\d+)$/i);
+        if (dm) { const i = parseInt(dm[1], 10) - 1; if (i < 0 || i >= l.length) return '❌ Нет такого номера.'; const r = l.splice(i, 1)[0]; saveN(l); return `🗑️ Удалено: ${r}`; }
+        l.push(arg); saveN(l); return `📝 Сохранено (№${l.length}): ${arg}`;
+      }
+      if (cmd === 'notes' || cmd === 'заметки') { const l = getN(); return l.length ? '📝 **Заметки:**\n' + l.map((x, i) => `${i + 1}. ${x}`).join('\n') : '📭 Заметок нет.'; }
+      if (cmd === 'theme' || cmd === 'тема') {
+        const tid = arg.toLowerCase(); if (!THEME_META_COLORS[tid]) return 'Темы: `dark`, `light`, `midnight`, `emerald`, `violet`, `sunset`, `cyber`';
+        appearance.theme = tid; saveAppearance(); applyAppearance(appearance); return `🎨 Тема: **${tid}**`;
+      }
+      if (cmd === 'status' || cmd === 'статус') return `**Статус:** ${state.isOffline ? '🟡 Офлайн' : '🟢 Онлайн'}\n**Сервер:** ${getServerOrigin()}\n**В очереди:** ${state.outbox.length}\n**Чатов:** ${state.chats.length}\n**Тема:** ${appearance.theme}\n**Заметок:** ${getN().length}`;
+      if (cmd === 'ping') { const t0 = performance.now(); try { const r = await fetch(getServerOrigin() + '/api/ping'); return r.ok ? `🏓 Pong! Ответ за **${Math.round(performance.now() - t0)} мс**` : `⚠️ HTTP ${r.status}`; } catch (e) { return '🔴 Сервер недоступен (офлайн)'; } }
+      return null;
+    }
+
+    function getActiveTypingText() { const c = state.activeChatId; return (c && state.typingByChat) ? (state.typingByChat[c] || state.typingByChat[String(c)] || '') : ''; }
     function renderActiveMessages(forceScroll = false) {
       if (!state.activeChatId || !state.user) return;
       ui.renderMessages(
@@ -1771,7 +1836,8 @@ body {
         state.user.id,
         forceScroll,
         getPeerLastReadId(state.activeChatId),
-        onMessageClick
+        onMessageClick,
+        getActiveTypingText()
       );
     }
 
@@ -1858,6 +1924,9 @@ body {
         const upd = await api.getUpdates(state.lastMessageId, state.serverTime);
         state.isOffline = false;
         if (upd.server_time) state.serverTime = upd.server_time;
+        const prevTyp = JSON.stringify(state.typingByChat);
+        state.typingByChat = (upd.typing && typeof upd.typing === 'object') ? upd.typing : {};
+        const typingChanged = JSON.stringify(state.typingByChat) !== prevTyp;
 
         const hasNew = Boolean(upd.messages && upd.messages.length > 0);
         const hasEdited = Boolean(upd.edited && upd.edited.length > 0);
@@ -1877,7 +1946,7 @@ body {
         if (hasEdited && applyEditedMessages(upd.edited)) activeUpdated = true;
         if (hasDeleted && applyDeletedMessages(upd.deleted)) activeUpdated = true;
 
-        if (sentFromQueue || hasNew || hasEdited || hasDeleted || tick % 2 === 0 || state.chats.length === 0) {
+        if (sentFromQueue || hasNew || hasEdited || hasDeleted || tick % (isFastPollMode() ? 8 : 2) === 0 || state.chats.length === 0) {
           const chatsRes = await api.getChats();
           state.chats = mergeOutboxIntoChats(chatsRes.chats || []);
           syncLastMessageIdFromChats(state.chats);
@@ -1890,8 +1959,8 @@ body {
 
         if (state.activeChatId) {
           const activeChat = state.chats.find((c) => Number(c.chat_id) === Number(state.activeChatId));
-          ui.updateChatHeader(activeChat);
-          if (activeUpdated || tick % 2 === 0) renderActiveMessages(false);
+          ui.updateChatHeader(activeChat, getActiveTypingText());
+          if (activeUpdated || typingChanged || tick % 2 === 0) renderActiveMessages(false);
         }
       } catch (err) {
         if (err.isNetwork) {
@@ -1907,12 +1976,21 @@ body {
       }
     }
 
-    function startPolling() {
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(() => {
-        if (state.user) syncNow();
-      }, 2000);
+    function isFastPollMode() {
+      if (state.typingByChat && Object.keys(state.typingByChat).length > 0) return true;
+      const l = state.activeChatId ? (state.messagesByChat[state.activeChatId] || []) : [];
+      return l.some((m) => Number(m.is_streaming) === 1);
     }
+    function schedulePoll(delay) {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(async () => {
+        if (!state.user) return;
+        await syncNow();
+        if (state.user) schedulePoll(isFastPollMode() ? 350 : 2000);
+      }, delay);
+    }
+    function startPolling() { schedulePoll(1500); }
+    function triggerFastPoll(delay = 250) { if (state.user) schedulePoll(delay); }
 
     async function enterApp() {
       loadCache();
@@ -1957,9 +2035,9 @@ body {
       closeEmojiPicker();
       state.activeChatId = Number(chatId);
       const chat = state.chats.find((c) => Number(c.chat_id) === state.activeChatId);
-      if (chat) chat.unread_count = 0;
-
+      if (chat) { chat.unread_count = 0; if (chat.bot_status) state.typingByChat[chat.chat_id] = chat.bot_status; }
       ui.openChatView(chat);
+      ui.updateChatHeader(chat, getActiveTypingText());
       renderChatsList();
       renderActiveMessages(true);
 
@@ -1999,7 +2077,7 @@ body {
     }
 
     function handleLogout(skipApi = false) {
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       if (!skipApi) api.logout().catch(() => {});
       api.clearToken();
       clearAllCache();
@@ -2437,6 +2515,28 @@ body {
 
         // Новое сообщение -> сразу в чат (🕒) и в очередь Outbox!
         const chatId = Number(state.activeChatId);
+        const activeChat = state.chats.find((c) => Number(c.chat_id) === chatId);
+        const isBot = Boolean(activeChat && activeChat.peer_username === 'gemini');
+        if (isBot) {
+          if (text.toLowerCase() === '/clear' && state.isOffline) {
+            state.outbox = state.outbox.filter((o) => Number(o.chatId) !== chatId); saveOutbox();
+            state.messagesByChat[chatId] = [{ id: -Date.now(), chat_id: chatId, sender_id: activeChat.peer_id, type: 'text', body: '🧹 Локальный чат очищен (офлайн).', created_at: localSqlNow() }];
+            saveCache(); clearCompose(); updateNetBanner(); renderActiveMessages(true); renderChatsList(); return;
+          }
+          const locReply = await runApkBotCmd(text);
+          if (locReply !== null) {
+            const ns = localSqlNow();
+            addMessages([
+              { id: -Date.now(), chat_id: chatId, sender_id: state.user.id, type: 'text', body: text, created_at: ns },
+              { id: -Date.now() - 1, chat_id: chatId, sender_id: activeChat.peer_id, type: 'text', body: locReply, created_at: ns }
+            ]);
+            sortChatMessages(chatId); saveCache(); clearCompose(); renderActiveMessages(true); renderChatsList(); return;
+          }
+          if (!state.isOffline && text.toLowerCase() !== '/clear') {
+            state.typingByChat[chatId] = /^\/img\b/i.test(text) ? 'рисует картинку...' : 'печатает...';
+            ui.updateChatHeader(activeChat, getActiveTypingText());
+          }
+        }
         const replyMsg = mode && mode.type === 'reply' ? mode.msg : null;
         const replyId = replyMsg ? Number(replyMsg.id) : null;
         const replySenderName = replyMsg ? (replyMsg.sender_display_name || replyMsg.sender_username || 'Сообщение') : null;
@@ -2477,8 +2577,7 @@ body {
         renderActiveMessages(true);
         renderChatsList();
 
-        // Пытаемся сразу отправить на сервер
-        syncNow();
+        if (isBot && !state.isOffline) { flushOutbox().then(() => triggerFastPoll(250)); } else { syncNow(); }
       });
 
       if (api.getToken()) {
