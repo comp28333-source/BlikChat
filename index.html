@@ -1169,6 +1169,33 @@ body {
       return chats;
     }
 
+
+
+// Скачивание через родительское окно (работает и в веб-версии, и внутри index.php)
+    function directDownload(url, fileName) {
+      if (!url) return;
+      try {
+        if (window.parent && window.parent !== window && window.parent.document) {
+          const a = window.parent.document.createElement('a');
+          a.href = url;
+          if (fileName) a.download = fileName;
+          a.style.display = 'none';
+          window.parent.document.body.appendChild(a);
+          a.click();
+          a.remove();
+          return;
+        }
+      } catch (e) {}
+      const a = document.createElement('a');
+      a.href = url;
+      if (fileName) a.download = fileName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+
     // Оформление, UI и форматирование
     function esc(str) {
       return String(str ?? '')
@@ -1435,8 +1462,15 @@ body {
             ui.openLightbox(img.getAttribute('src'), img.dataset.name);
           });
         });
-        list.querySelectorAll('.msg-video, .msg-file, .code-block').forEach((el) => {
+        list.querySelectorAll('.msg-video, .code-block').forEach((el) => {
           el.addEventListener('click', (e) => e.stopPropagation());
+        });
+        list.querySelectorAll('.msg-file').forEach((el) => {
+          el.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            directDownload(el.getAttribute('href'), el.getAttribute('download') || 'file');
+          });
         });
         list.querySelectorAll('.code-copy-btn').forEach((btn) => {
           btn.addEventListener('click', async (e) => {
@@ -2261,6 +2295,12 @@ body {
       $('msg-menu').addEventListener('click', (e) => { if (e.target === $('msg-menu')) ui.hideMsgMenu(); });
       $('act-cancel').addEventListener('click', () => ui.hideMsgMenu());
       $('lightbox-close').addEventListener('click', () => ui.closeLightbox());
+      $('lightbox-download').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const dl = $('lightbox-download');
+        directDownload(dl.getAttribute('href'), dl.getAttribute('download') || 'photo.jpg');
+      });
       $('img-lightbox').addEventListener('click', (e) => { if (e.target === $('img-lightbox')) ui.closeLightbox(); });
 
       $('act-reply').addEventListener('click', () => {
