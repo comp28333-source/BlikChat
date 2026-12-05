@@ -501,7 +501,13 @@ body {
 .typing-bubble { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 14px; border-bottom-left-radius: 4px; background: var(--theirs-bg, var(--surface)); box-shadow: var(--neu-xs); font-size: 13px; font-weight: 600; color: var(--muted); }
 .peer-status.typing { color: var(--accent); }
 .msg.streaming .msg-text::after { content: "▍"; color: var(--accent); margin-left: 2px; animation: caretBlink 0.75s infinite; }
-  </style>
+  
+/* two-row-hdr */
+.sidebar-header{flex-direction:column!important;align-items:stretch!important;gap:10px!important}
+.sidebar-header .me-profile-btn{width:100%!important;flex:none!important}
+.sidebar-header .header-actions{display:flex!important;align-items:center!important;gap:8px!important;width:100%!important}
+.sidebar-header .header-actions #logout-btn{margin-left:auto!important}
+</style>
 </head>
 <body>
 
@@ -560,7 +566,8 @@ body {
           <div class="header-actions">
             <button type="button" id="sound-toggle-btn" class="neu-circle-btn" title="Звук уведомлений">🔔</button>
             <button type="button" id="settings-open-btn" class="neu-circle-btn" title="Темы и оформление">🎨</button>
-            <button type="button" id="logout-btn" class="neu-pill-btn" title="Выйти">Выйти</button>
+            <button type="button" id="chat-admin-btn" class="neu-circle-btn hidden" title="Панель администратора">👑</button>
+          <button type="button" id="logout-btn" class="neu-pill-btn" title="Выйти">Выйти</button>
           </div>
         </div>
 
@@ -1180,30 +1187,6 @@ body {
       return chats;
     }
 
-// Скачивание через родительское окно (работает и в веб-версии, и внутри index.php)
-    function directDownload(url, fileName) {
-      if (!url) return;
-      try {
-        if (window.parent && window.parent !== window && window.parent.document) {
-          const a = window.parent.document.createElement('a');
-          a.href = url;
-          if (fileName) a.download = fileName;
-          a.style.display = 'none';
-          window.parent.document.body.appendChild(a);
-          a.click();
-          a.remove();
-          return;
-        }
-      } catch (e) {}
-      const a = document.createElement('a');
-      a.href = url;
-      if (fileName) a.download = fileName;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
-
     // Оформление, UI и форматирование
     function esc(str) {
       return String(str ?? '')
@@ -1490,15 +1473,8 @@ body {
             ui.openLightbox(img.getAttribute('src'), img.dataset.name);
           });
         });
-        list.querySelectorAll('.msg-video, .code-block').forEach((el) => {
+        list.querySelectorAll('.msg-video, .msg-file, .code-block').forEach((el) => {
           el.addEventListener('click', (e) => e.stopPropagation());
-        });
-        list.querySelectorAll('.msg-file').forEach((el) => {
-          el.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            directDownload(el.getAttribute('href'), el.getAttribute('download') || 'file');
-          });
         });
         list.querySelectorAll('.code-copy-btn').forEach((btn) => {
           btn.addEventListener('click', async (e) => {
@@ -1563,7 +1539,7 @@ body {
         const preview = msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
         $('msg-menu-preview').textContent = preview;
         $('act-edit').classList.toggle('hidden', !canEdit || msg.type !== 'text');
-        $('act-delete').classList.toggle('hidden', !canDelete);
+        $('act-delete').classList.toggle('hidden', !(canDelete || window.__MY_CHAT_IS_ADMIN));
         $('msg-menu').classList.remove('hidden');
       },
       hideMsgMenu() { $('msg-menu').classList.add('hidden'); },
@@ -2373,12 +2349,6 @@ body {
       $('msg-menu').addEventListener('click', (e) => { if (e.target === $('msg-menu')) ui.hideMsgMenu(); });
       $('act-cancel').addEventListener('click', () => ui.hideMsgMenu());
       $('lightbox-close').addEventListener('click', () => ui.closeLightbox());
-      $('lightbox-download').addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const dl = $('lightbox-download');
-        directDownload(dl.getAttribute('href'), dl.getAttribute('download') || 'photo.jpg');
-      });
       $('img-lightbox').addEventListener('click', (e) => { if (e.target === $('img-lightbox')) ui.closeLightbox(); });
 
       $('act-reply').addEventListener('click', () => {
@@ -2588,5 +2558,66 @@ body {
     });
   })();
   </script>
+<script id="ca-apk-js">
+(() => {
+  let meAdmin = false, lastTok = "", modalOpen = false;
+  const esc = x => String(x ?? "").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  const getTok = () => localStorage.getItem("myserv_token") || localStorage.getItem("token") || "";
+  const getRoot = () => {
+    if (window.MYSERV_API_URL) return String(window.MYSERV_API_URL).replace(/\/api\/?$/, "");
+    for (let i = 0; i < localStorage.length; i++) {
+      const v = localStorage.getItem(localStorage.key(i)) || "";
+      if (/^https?:\/\//i.test(v)) return v.replace(/\/api\/?$/, "").replace(/\/+$/, "");
+    }
+    return "https://blik.lol";
+  };
+  const api = async (act, body = null) => {
+    const opt = { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + getTok() } };
+    if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    const r = await fetch(getRoot() + "/chat_admin_api.php?action=" + act, opt);
+    const d = await r.json(); if (!d.ok) throw new Error(d.error || "Ошибка"); return d;
+  };
+  const checkMe = async () => {
+    const t = getTok(), btn = document.getElementById("chat-admin-btn");
+    if (!t || !btn) { meAdmin = false; window.__MY_CHAT_IS_ADMIN = false; btn?.classList.add("hidden"); return; }
+    if (t === lastTok && btn.dataset.ok === "1") return;
+    lastTok = t;
+    try {
+      const r = await fetch(getRoot() + "/chat_admin_api.php?action=me", { headers: { Authorization: "Bearer " + t } });
+      if (!r.ok) return;
+      const d = await r.json(), u = d.user || d;
+      meAdmin = Number(u.is_admin) === 1; window.__MY_CHAT_IS_ADMIN = meAdmin;
+      btn.dataset.ok = "1"; btn.classList.toggle("hidden", !meAdmin);
+      const un = document.getElementById("me-username");
+      if (meAdmin && un && !un.textContent.includes("👑")) un.textContent += " 👑";
+    } catch {}
+  };
+  const openModal = async () => {
+    if (modalOpen) return; modalOpen = true;
+    let ov = document.getElementById("ca-chat-modal");
+    if (!ov) { ov = document.createElement("div"); ov.id = "ca-chat-modal"; ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:12px;"; document.body.appendChild(ov); }
+    ov.classList.remove("hidden");
+    ov.innerHTML = `<div class="neu-card" style="width:100%;max-width:560px;max-height:88vh;overflow:auto;padding:16px;border-radius:18px;background:var(--bg,#1e242d);color:var(--text,#eef);display:flex;flex-direction:column;gap:12px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">👑 Админ-панель чата</h3><button id="ca-m-cls" class="neu-circle-btn" type="button">✕</button></div><div id="ca-m-body">Загрузка...</div></div>`;
+    const cls = () => { ov.classList.add("hidden"); modalOpen = false; };
+    document.getElementById("ca-m-cls").onclick = cls; ov.onclick = e => { if (e.target === ov) cls(); };
+    const load = async () => {
+      try {
+        const d = await api("overview"), s = d.stats, b = document.getElementById("ca-m-body");
+        b.innerHTML = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:12px"><div class="neu-card" style="padding:8px"><b>${s.online}</b><br><span style="opacity:.7">Онлайн</span></div><div class="neu-card" style="padding:8px"><b>${s.users}</b><br><span style="opacity:.7">Юзеров</span></div><div class="neu-card" style="padding:8px"><b>${s.chats}</b><br><span style="opacity:.7">Чатов</span></div><div class="neu-card" style="padding:8px"><b>${s.msgs}</b><br><span style="opacity:.7">Сообщ.</span></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="ca-m-unstuck" class="neu-pill-btn" type="button">🤖 Сброс бота</button><a href="${getRoot()}/admin/" target="_blank" class="neu-pill-btn" style="text-decoration:none">⚙️ Полная админка</a></div>
+        <div style="border-top:1px solid rgba(255,255,255,.1);padding-top:10px"><b>📢 Объявление в чаты</b><div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><select id="ca-b-cid" class="neu-input" style="flex:1;min-width:140px"><option value="0">Во все чаты</option>${d.chats.map(c=>`<option value="${c.id}">#${c.id} (${esc(c.type)}${c.title?": "+esc(c.title):""})</option>`).join("")}</select><label style="display:flex;align-items:center;gap:4px;font-size:12px"><input id="ca-b-bot" type="checkbox" checked> От @gemini</label></div><div style="display:flex;gap:6px;margin-top:6px"><input id="ca-b-txt" class="neu-input" placeholder="Текст объявления..." style="flex:1"><button id="ca-b-send" class="neu-pill-btn" type="button">Отправить</button></div></div>
+        <div style="border-top:1px solid rgba(255,255,255,.1);padding-top:10px"><b>👥 Пользователи и @gemini</b><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${d.users.map(u => { const bot=u.username==="gemini", g=Number(u.can_gemini)===1, adm=Number(u.is_admin)===1; return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.18)"><div><span style="color:${Number(u.is_online)?"#3fb950":"#888"}">●</span> <b>@${esc(u.username)}</b> ${adm?"👑":""}<div style="font-size:11px;opacity:.7">${esc(u.display_name||"")}</div></div><div style="display:flex;gap:6px">${bot?"<span style=\"font-size:11px;opacity:.7\">BOT</span>":`<button class="neu-pill-btn ca-m-gem" data-id="${u.id}" data-v="${g?0:1}" style="font-size:11px">${g?"🤖 Вкл":"⛔ Выкл"}</button><button class="neu-pill-btn ca-m-kick" data-id="${u.id}" style="font-size:11px">🚫</button>`}</div></div>`; }).join("")}</div></div>`;
+        document.getElementById("ca-m-unstuck").onclick = async () => { await api("unstuck_bot", {}); alert("Бот сброшен"); };
+        document.getElementById("ca-b-send").onclick = async () => { const t=document.getElementById("ca-b-txt").value.trim(); if(!t)return; const r=await api("broadcast",{text:t,chat_id:+document.getElementById("ca-b-cid").value,as_bot:document.getElementById("ca-b-bot").checked}); document.getElementById("ca-b-txt").value=""; alert("Отправлено: "+r.sent); };
+        b.querySelectorAll(".ca-m-gem").forEach(x => x.onclick = async () => { await api("toggle_gemini", { user_id:+x.dataset.id, val:+x.dataset.v }); load(); });
+        b.querySelectorAll(".ca-m-kick").forEach(x => x.onclick = async () => { if(!confirm("Сбросить сессии?"))return; const r=await api("revoke_tokens",{user_id:+x.dataset.id}); alert("Удалено: "+r.count); });
+      } catch (err) { document.getElementById("ca-m-body").innerHTML = `<div style="color:#f85149">${esc(err.message)}</div>`; }
+    };
+    load();
+  };
+  document.addEventListener("click", e => { if (e.target.closest("#chat-admin-btn")) openModal(); });
+  setInterval(checkMe, 2000); checkMe();
+})();
+</script>
 </body>
 </html>
