@@ -650,6 +650,11 @@ body {
   </div>
 
   <!-- Окно настроек профиля -->
+    <div id="anim-lightbox" class="img-lightbox hidden">
+    <div class="lightbox-top"><button type="button" id="anim-dl-btn" class="neu-circle-btn">⬇️</button><button type="button" id="anim-close-btn" class="neu-circle-btn">✕</button></div>
+    <div class="anim-lightbox-box"><iframe id="anim-lightbox-frame" class="anim-lightbox-frame" sandbox="allow-scripts"></iframe></div>
+  </div>
+
   <div id="profile-modal" class="msg-menu hidden">
     <div class="profile-card neu-card">
       <div class="auth-top">
@@ -1207,7 +1212,16 @@ body {
       }).join('');
     }
 
-    function formatMessageBody(raw) {
+    let animStore = [], activeAnimCode = '';
+    function openAnimLightbox(c) { activeAnimCode = c; $('anim-lightbox-frame').srcdoc = c; $('anim-lightbox').classList.remove('hidden'); }
+    function closeAnimLightbox() { $('anim-lightbox').classList.add('hidden'); $('anim-lightbox-frame').srcdoc = ''; activeAnimCode = ''; }
+    function downloadAnimHtml(c) { const b = new Blob([c], {type:'text/html;charset=utf-8'}), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'anim_' + Date.now() + '.html'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u); }
+    function renderAnimCardHtml(raw) {
+      const code = String(raw || '').trim().replace(/^\x60\x60\x60[a-z]*\n?/i, '').replace(/\x60\x60\x60\s*$/, '').trim();
+      const idx = animStore.length; animStore.push(code);
+      return `<div class="anim-card" data-anim-idx="${idx}"><div class="anim-head"><span>🎬 Анимация</span><div class="anim-btns"><button type="button" class="anim-btn anim-replay">🔄</button><button type="button" class="anim-btn anim-full">⛶</button><button type="button" class="anim-btn anim-dl">⬇️</button></div></div><iframe class="anim-frame" sandbox="allow-scripts" loading="lazy"></iframe></div>`;
+    }
+    function formatCodeAndText(raw) {
       const text = String(raw ?? '');
       const re = /```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g;
       let out = '';
@@ -1226,6 +1240,15 @@ body {
         while (text[lastIdx] === '\n') lastIdx++;
       }
       if (lastIdx < text.length) out += formatInlineText(text.slice(lastIdx));
+      return out;
+    }
+    function formatMessageBody(raw) {
+      const str = String(raw ?? ''); let out = '', last = 0, m;
+      const re = /\[ANIM\]([\s\S]*?)\[\/ANIM\]/gi;
+      while ((m = re.exec(str)) !== null) { if (m.index > last) out += formatCodeAndText(str.slice(last, m.index)); out += renderAnimCardHtml(m[1]); last = re.lastIndex; }
+      const tail = str.slice(last), op = tail.search(/\[ANIM\]/i);
+      if (op !== -1) { if (op > 0) out += formatCodeAndText(tail.slice(0, op)); out += '<div class="anim-building">🎬 Создаю анимацию<span class="typing-dots"><i></i><i></i><i></i></span></div>'; }
+      else if (tail) out += formatCodeAndText(tail);
       return out;
     }
 
@@ -1308,7 +1331,7 @@ body {
           let preview = 'Нет сообщений';
           if (c.last_message_body || c.last_message_id) {
             const prefix = Number(c.last_message_sender_id) === Number(myUserId) ? 'Вы: ' : '';
-            if (c.last_message_body) preview = prefix + c.last_message_body;
+            if (c.last_message_body) preview = prefix + (/\[ANIM\]/i.test(c.last_message_body) ? '🎬 Анимация' : c.last_message_body);
             else if (c.last_message_type === 'image') preview = prefix + '📷 Фото';
             else if (c.last_message_type === 'video') preview = prefix + '🎬 Видео';
             else preview = prefix + '📎 ' + (c.last_message_file_name || 'Файл');
@@ -1406,6 +1429,7 @@ body {
           return;
         }
         list.dataset.renderKey = renderKey;
+        animStore = [];
 
         list.innerHTML = messages.map((m) => {
           const isMine = Number(m.sender_id) === Number(myUserId);
@@ -1473,6 +1497,14 @@ body {
             ui.openLightbox(img.getAttribute('src'), img.dataset.name);
           });
         });
+        list.querySelectorAll('.anim-card').forEach((card) => {
+          card.addEventListener('click', (e) => e.stopPropagation());
+          const code = animStore[Number(card.dataset.animIdx)] || '', fr = card.querySelector('.anim-frame');
+          if (fr) fr.srcdoc = code;
+          card.querySelector('.anim-replay')?.addEventListener('click', (e) => { e.stopPropagation(); if (fr) { fr.srcdoc = ''; requestAnimationFrame(() => { fr.srcdoc = code; }); } });
+          card.querySelector('.anim-full')?.addEventListener('click', (e) => { e.stopPropagation(); openAnimLightbox(code); });
+          card.querySelector('.anim-dl')?.addEventListener('click', (e) => { e.stopPropagation(); downloadAnimHtml(code); });
+        });
         list.querySelectorAll('.msg-video, .msg-file, .code-block').forEach((el) => {
           el.addEventListener('click', (e) => e.stopPropagation());
         });
@@ -1536,7 +1568,7 @@ body {
       },
       hideComposeBar() { $('compose-bar').classList.add('hidden'); },
       showMsgMenu(msg, canEdit, canDelete) {
-        const preview = msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
+        const preview = /\[ANIM\]/i.test(msg.body || '') ? '🎬 Анимация' : msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
         $('msg-menu-preview').textContent = preview;
         $('act-edit').classList.toggle('hidden', !canEdit || msg.type !== 'text');
         $('act-delete').classList.toggle('hidden', !(canDelete || window.__MY_CHAT_IS_ADMIN));
@@ -1776,7 +1808,7 @@ body {
       const getN = () => { try { return JSON.parse(localStorage.getItem(NK) || '[]'); } catch (e) { return []; } };
       const saveN = (a) => localStorage.setItem(NK, JSON.stringify(a));
       if (cmd === 'help' || cmd === 'команды') {
-        return '**Команды (работают даже в офлайне):**\n• `/calc 125*8+50` — калькулятор\n• `/pass 16` — генератор пароля\n• `/note текст` — заметка (`/note del 1` — удалить)\n• `/notes` — все заметки\n• `/theme dark|light|midnight|emerald|violet|sunset|cyber` — тема\n• `/status` — статус сети, очереди и кеша\n• `/ping` — пинг до сервера\n• `/clear` — очистить чат\n• `/img описание` — картинка (при наличии на сервере)';
+        return '**Команды (работают даже в офлайне):**\n• `/calc 125*8+50` — калькулятор\n• `/pass 16` — генератор пароля\n• `/note текст` — заметка (`/note del 1` — удалить)\n• `/notes` — все заметки\n• `/theme dark|light|midnight|emerald|violet|sunset|cyber` — тема\n• `/status` — статус сети, очереди и кеша\n• `/ping` — пинг до сервера\n• `/clear` — очистить чат\n• `/anim описание` — живая 60 FPS анимация\n• `/img описание` — картинка (при наличии на сервере)';
       }
       if (cmd === 'calc' || cmd === 'счет') {
         const cl = arg.replace(/,/g, '.').replace(/\s+/g, '');
@@ -2356,7 +2388,7 @@ body {
         const msg = selectedMsg;
         ui.hideMsgMenu();
         const sender = msg.sender_display_name || msg.sender_username || 'Сообщение';
-        const preview = msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
+        const preview = /\[ANIM\]/i.test(msg.body || '') ? '🎬 Анимация' : msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
         composeMode = { type: 'reply', msg };
         ui.showComposeBar('Ответ для ' + sender, preview);
         $('message-input').focus();
