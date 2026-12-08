@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <meta http-equiv="Content-Security-Policy" content="default-src * data: blob: gap: 'unsafe-eval' 'unsafe-inline'; style-src * 'unsafe-inline'; media-src * blob: data:; img-src * data: blob:;">
   <meta id="meta-theme-color" name="theme-color" content="#212730">
-  <title>MYSERV Messenger</title>
+  <title>blChat</title>
   <script>
     (function () {
       try {
@@ -515,7 +515,7 @@ body {
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card neu-card">
       <div class="auth-top">
-        <div class="auth-logo">MYSERV</div>
+        <div class="auth-logo">blChat</div>
         <button type="button" class="neu-circle-btn js-theme-toggle" title="Сменить тему">🌙</button>
       </div>
 
@@ -652,7 +652,7 @@ body {
   <!-- Окно настроек профиля -->
     <div id="anim-lightbox" class="img-lightbox hidden">
     <div class="lightbox-top"><button type="button" id="anim-dl-btn" class="neu-circle-btn">⬇️</button><button type="button" id="anim-close-btn" class="neu-circle-btn">✕</button></div>
-    <div class="anim-lightbox-box"><iframe id="anim-lightbox-frame" class="anim-lightbox-frame" sandbox="allow-scripts"></iframe></div>
+    <div class="anim-lightbox-box"><iframe id="anim-lightbox-frame" class="anim-lightbox-frame" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>
   </div>
 
   <div id="profile-modal" class="msg-menu hidden">
@@ -1219,7 +1219,7 @@ body {
     function renderAnimCardHtml(raw) {
       const code = String(raw || '').trim().replace(/^\x60\x60\x60[a-z]*\n?/i, '').replace(/\x60\x60\x60\s*$/, '').trim();
       const idx = animStore.length; animStore.push(code);
-      return `<div class="anim-card" data-anim-idx="${idx}"><div class="anim-head"><span>🎬 Анимация</span><div class="anim-btns"><button type="button" class="anim-btn anim-replay">🔄</button><button type="button" class="anim-btn anim-full">⛶</button><button type="button" class="anim-btn anim-dl">⬇️</button></div></div><iframe class="anim-frame" sandbox="allow-scripts" loading="lazy"></iframe></div>`;
+      return `<div class="anim-card" data-anim-idx="${idx}"><div class="anim-head"><span>⚡ Плеер</span><div class="anim-btns"><button type="button" class="anim-btn anim-replay">🔄</button><button type="button" class="anim-btn anim-full">⛶</button><button type="button" class="anim-btn anim-dl">⬇️</button></div></div><iframe class="anim-frame" sandbox="allow-scripts allow-forms allow-modals" loading="lazy"></iframe></div>`;
     }
     function formatCodeAndText(raw) {
       const text = String(raw ?? '');
@@ -1244,10 +1244,10 @@ body {
     }
     function formatMessageBody(raw) {
       const str = String(raw ?? ''); let out = '', last = 0, m;
-      const re = /\[ANIM\]([\s\S]*?)\[\/ANIM\]/gi;
+      const re = /\[(?:ANIM|PROG)\]([\s\S]*?)\[\/(?:ANIM|PROG)\]/gi;
       while ((m = re.exec(str)) !== null) { if (m.index > last) out += formatCodeAndText(str.slice(last, m.index)); out += renderAnimCardHtml(m[1]); last = re.lastIndex; }
-      const tail = str.slice(last), op = tail.search(/\[ANIM\]/i);
-      if (op !== -1) { if (op > 0) out += formatCodeAndText(tail.slice(0, op)); out += '<div class="anim-building">🎬 Создаю анимацию<span class="typing-dots"><i></i><i></i><i></i></span></div>'; }
+      const tail = str.slice(last), op = tail.search(/\[(?:ANIM|PROG)\]/i);
+      if (op !== -1) { if (op > 0) out += formatCodeAndText(tail.slice(0, op)); out += '<div class="anim-building">⚡ Создаю...<span class="typing-dots"><i></i><i></i><i></i></span></div>'; }
       else if (tail) out += formatCodeAndText(tail);
       return out;
     }
@@ -1331,7 +1331,7 @@ body {
           let preview = 'Нет сообщений';
           if (c.last_message_body || c.last_message_id) {
             const prefix = Number(c.last_message_sender_id) === Number(myUserId) ? 'Вы: ' : '';
-            if (c.last_message_body) preview = prefix + (/\[ANIM\]/i.test(c.last_message_body) ? '🎬 Анимация' : c.last_message_body);
+            if (c.last_message_body) preview = prefix + (/\[(?:ANIM|PROG)\]/i.test(c.last_message_body) ? '⚡ Плеер' : c.last_message_body);
             else if (c.last_message_type === 'image') preview = prefix + '📷 Фото';
             else if (c.last_message_type === 'video') preview = prefix + '🎬 Видео';
             else preview = prefix + '📎 ' + (c.last_message_file_name || 'Файл');
@@ -1559,7 +1559,7 @@ body {
       },
       updateTitle(chats) {
         const total = (chats || []).reduce((sum, c) => sum + Number(c.unread_count || 0), 0);
-        document.title = total > 0 ? `(${total}) MYSERV Messenger` : 'MYSERV Messenger';
+        document.title = total > 0 ? `(${total}) blChat` : 'blChat';
       },
       showComposeBar(title, preview) {
         $('compose-title').textContent = title;
@@ -1568,7 +1568,7 @@ body {
       },
       hideComposeBar() { $('compose-bar').classList.add('hidden'); },
       showMsgMenu(msg, canEdit, canDelete) {
-        const preview = /\[ANIM\]/i.test(msg.body || '') ? '🎬 Анимация' : msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
+        const preview = /\[(?:ANIM|PROG)\]/i.test(msg.body || '') ? '⚡ Плеер' : msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
         $('msg-menu-preview').textContent = preview;
         $('act-edit').classList.toggle('hidden', !canEdit || msg.type !== 'text');
         $('act-delete').classList.toggle('hidden', !(canDelete || window.__MY_CHAT_IS_ADMIN));
@@ -1808,7 +1808,7 @@ body {
       const getN = () => { try { return JSON.parse(localStorage.getItem(NK) || '[]'); } catch (e) { return []; } };
       const saveN = (a) => localStorage.setItem(NK, JSON.stringify(a));
       if (cmd === 'help' || cmd === 'команды') {
-        return '**Команды (работают даже в офлайне):**\n• `/calc 125*8+50` — калькулятор\n• `/pass 16` — генератор пароля\n• `/note текст` — заметка (`/note del 1` — удалить)\n• `/notes` — все заметки\n• `/theme dark|light|midnight|emerald|violet|sunset|cyber` — тема\n• `/status` — статус сети, очереди и кеша\n• `/ping` — пинг до сервера\n• `/clear` — очистить чат\n• `/anim описание` — живая 60 FPS анимация\n• `/img описание` — картинка (при наличии на сервере)';
+        return '**Команды (работают даже в офлайне):**\n• `/calc 125*8+50` — калькулятор\n• `/pass 16` — генератор пароля\n• `/note текст` — заметка (`/note del 1` — удалить)\n• `/notes` — все заметки\n• `/theme dark|light|midnight|emerald|violet|sunset|cyber` — тема\n• `/status` — статус сети, очереди и кеша\n• `/ping` — пинг до сервера\n• `/clear` — очистить чат\n• `/program`, `/prog`, `/anim` — HTML-приложение или анимация — живая 60 FPS анимация\n• `/img описание` — картинка (при наличии на сервере)';
       }
       if (cmd === 'calc' || cmd === 'счет') {
         const cl = arg.replace(/,/g, '.').replace(/\s+/g, '');
@@ -2388,7 +2388,7 @@ body {
         const msg = selectedMsg;
         ui.hideMsgMenu();
         const sender = msg.sender_display_name || msg.sender_username || 'Сообщение';
-        const preview = /\[ANIM\]/i.test(msg.body || '') ? '🎬 Анимация' : msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
+        const preview = /\[(?:ANIM|PROG)\]/i.test(msg.body || '') ? '⚡ Плеер' : msg.body || (msg.file_name ? ('📎 ' + msg.file_name) : 'Вложение');
         composeMode = { type: 'reply', msg };
         ui.showComposeBar('Ответ для ' + sender, preview);
         $('message-input').focus();
@@ -2596,7 +2596,7 @@ body {
   const esc = x => String(x ?? "").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const getTok = () => localStorage.getItem("myserv_token") || localStorage.getItem("token") || "";
   const getRoot = () => {
-    if (window.MYSERV_API_URL) return String(window.MYSERV_API_URL).replace(/\/api\/?$/, "");
+    if (window.blChat_API_URL) return String(window.blChat_API_URL).replace(/\/api\/?$/, "");
     for (let i = 0; i < localStorage.length; i++) {
       const v = localStorage.getItem(localStorage.key(i)) || "";
       if (/^https?:\/\//i.test(v)) return v.replace(/\/api\/?$/, "").replace(/\/+$/, "");
