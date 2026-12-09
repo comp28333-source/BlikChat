@@ -2406,6 +2406,9 @@ body {
       $('compose-cancel').addEventListener('click', clearCompose);
       $('msg-menu').addEventListener('click', (e) => { if (e.target === $('msg-menu')) ui.hideMsgMenu(); });
       $('act-cancel').addEventListener('click', () => ui.hideMsgMenu());
+      $('anim-close-btn')?.addEventListener('click', closeAnimLightbox);
+      $('anim-dl-btn')?.addEventListener('click', () => { if (activeAnimCode) downloadAnimHtml(activeAnimCode); });
+      $('anim-lightbox')?.addEventListener('click', (e) => { if (e.target === $('anim-lightbox')) closeAnimLightbox(); });
       $('lightbox-close').addEventListener('click', () => ui.closeLightbox());
       $('img-lightbox').addEventListener('click', (e) => { if (e.target === $('img-lightbox')) ui.closeLightbox(); });
 
