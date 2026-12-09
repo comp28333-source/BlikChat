@@ -1224,7 +1224,24 @@ body {
     let animStore = [], activeAnimCode = '';
     function openAnimLightbox(c) { activeAnimCode = c; $('anim-lightbox-frame').srcdoc = c; $('anim-lightbox').classList.remove('hidden'); }
     function closeAnimLightbox() { $('anim-lightbox').classList.add('hidden'); $('anim-lightbox-frame').srcdoc = ''; activeAnimCode = ''; }
-    function downloadAnimHtml(c) { const b = new Blob([c], {type:'text/html;charset=utf-8'}), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'anim_' + Date.now() + '.html'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u); }
+    async function downloadAnimHtml(c) {
+      try {
+        const tok = api.getToken();
+        if (tok) {
+          const r = await fetch(getServerOrigin() + '/api/dl_html.php', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ code: c }) });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok && d.url) {
+            const u = getServerOrigin() + d.url;
+            const w = window.open(u, '_system');
+            if (!w) { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }
+            return;
+          }
+        }
+      } catch (e) {}
+      const ta = document.createElement('textarea'); ta.value = c; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); alert('Нет связи с сервером — код HTML скопирован в буфер обмена!'); } catch (e) {}
+      ta.remove();
+    }
     function renderAnimCardHtml(raw) {
       const code = String(raw || '').trim().replace(/^\x60\x60\x60[a-z]*\n?/i, '').replace(/\x60\x60\x60\s*$/, '').trim();
       const idx = animStore.length; animStore.push(code);
