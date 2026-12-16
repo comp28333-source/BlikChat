@@ -1222,8 +1222,18 @@ body {
     }
 
     let animStore = [], activeAnimCode = '';
-    function openAnimLightbox(c) { activeAnimCode = c; $('anim-lightbox-frame').srcdoc = c; $('anim-lightbox').classList.remove('hidden'); }
-    function closeAnimLightbox() { $('anim-lightbox').classList.add('hidden'); $('anim-lightbox-frame').srcdoc = ''; activeAnimCode = ''; }
+    function openAnimLightbox(c) {
+      activeAnimCode = c;
+      document.querySelectorAll('.anim-card .anim-frame').forEach(fr => fr.removeAttribute('srcdoc'));
+      $('anim-lightbox-frame').srcdoc = c;
+      $('anim-lightbox').classList.remove('hidden');
+    }
+    function closeAnimLightbox() {
+      $('anim-lightbox').classList.add('hidden');
+      $('anim-lightbox-frame').removeAttribute('srcdoc');
+      activeAnimCode = '';
+      document.querySelectorAll('.anim-card').forEach(card => { const fr = card.querySelector('.anim-frame'); if (fr && typeof window._animCheck === 'function') window._animCheck(card, fr); else if (fr) fr.srcdoc = animStore[Number(card.dataset.animIdx)] || ''; });
+    }
     async function downloadAnimHtml(c) {
       try {
         const tok = api.getToken();
@@ -1523,10 +1533,21 @@ body {
             ui.openLightbox(img.getAttribute('src'), img.dataset.name);
           });
         });
+        if (window._animObs) window._animObs.disconnect();
+        window._animCheck = (card, fr) => {
+          if (activeAnimCode) return;
+          const r = card.getBoundingClientRect(), b = list.getBoundingClientRect(), vis = r.bottom > b.top && r.top < b.bottom;
+          const code = animStore[Number(card.dataset.animIdx)] || '';
+          if (vis && !fr.getAttribute('srcdoc')) fr.srcdoc = code;
+          else if (!vis && fr.getAttribute('srcdoc')) fr.removeAttribute('srcdoc');
+        };
+        if (typeof IntersectionObserver !== 'undefined') {
+          window._animObs = new IntersectionObserver((es) => es.forEach((e) => { const fr = e.target.querySelector('.anim-frame'); if (fr) window._animCheck(e.target, fr); }), { root: list, threshold: 0.05 });
+        }
         list.querySelectorAll('.anim-card').forEach((card) => {
           card.addEventListener('click', (e) => e.stopPropagation());
           const code = animStore[Number(card.dataset.animIdx)] || '', fr = card.querySelector('.anim-frame');
-          if (fr) fr.srcdoc = code;
+          if (fr) { if (window._animObs) { window._animObs.observe(card); window._animCheck(card, fr); } else { fr.srcdoc = code; } }
           card.querySelector('.anim-replay')?.addEventListener('click', (e) => { e.stopPropagation(); if (fr) { fr.srcdoc = ''; requestAnimationFrame(() => { fr.srcdoc = code; }); } });
           card.querySelector('.anim-full')?.addEventListener('click', (e) => { e.stopPropagation(); openAnimLightbox(code); });
           card.querySelector('.anim-dl')?.addEventListener('click', (e) => { e.stopPropagation(); downloadAnimHtml(code); });
@@ -2162,6 +2183,7 @@ body {
       document.addEventListener('resume', () => { if (state.user) syncNow(); }, false);
       document.addEventListener('backbutton', (e) => {
         e.preventDefault();
+        if (!$('anim-lightbox').classList.contains('hidden')) { closeAnimLightbox(); return; }
         if (!$('img-lightbox').classList.contains('hidden')) { ui.closeLightbox(); return; }
         if (!$('msg-menu').classList.contains('hidden')) { ui.hideMsgMenu(); return; }
         if (!$('settings-modal').classList.contains('hidden')) { $('settings-modal').classList.add('hidden'); return; }
@@ -2625,12 +2647,10 @@ body {
   const esc = x => String(x ?? "").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const getTok = () => localStorage.getItem("myserv_token") || localStorage.getItem("token") || "";
   const getRoot = () => {
-    if (window.blChat_API_URL) return String(window.blChat_API_URL).replace(/\/api\/?$/, "");
-    for (let i = 0; i < localStorage.length; i++) {
-      const v = localStorage.getItem(localStorage.key(i)) || "";
-      if (/^https?:\/\//i.test(v)) return v.replace(/\/api\/?$/, "").replace(/\/+$/, "");
-    }
-    return "https://blik.lol";
+    const saved = (localStorage.getItem("myserv_server_url") || "").trim().replace(/\/+$/, "");
+    if (/^https?:\/\//i.test(saved)) return saved;
+    const ok = (location.protocol === "http:" || location.protocol === "https:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
+    return ok ? location.origin : "https://blik.lol";
   };
   const api = async (act, body = null) => {
     const opt = { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + getTok() } };
