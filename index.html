@@ -551,7 +551,7 @@ body {
 
         <div class="field">
           <label for="auth-server-url">Адрес сервера</label>
-          <input id="auth-server-url" class="neu-input" type="url" value="https://blik.lol" placeholder="https://blik.lol" required>
+          <input id="auth-server-url" class="neu-input" type="url" value="https://blik.lol/blChat/" placeholder="https://blik.lol/blChat/" required>
         </div>
 
         <div id="auth-error" class="auth-error hidden"></div>
@@ -811,7 +811,7 @@ body {
       <div class="field">
         <label for="set-server-url">Адрес сервера</label>
         <div style="display:flex;gap:8px;">
-          <input id="set-server-url" class="neu-input" type="url" placeholder="https://blik.lol">
+          <input id="set-server-url" class="neu-input" type="url" placeholder="https://blik.lol/blChat/">
           <button type="button" id="save-server-btn" class="neu-pill-btn accent">ОК</button>
         </div>
       </div>
@@ -869,7 +869,7 @@ body {
       const saved = (localStorage.getItem(SERVER_KEY) || '').trim().replace(/\/+$/, '');
       if (saved) return saved;
       const isDirectWeb = (location.protocol === 'http:' || location.protocol === 'https:') && location.hostname !== 'localhost';
-      return isDirectWeb ? location.origin : 'https://blik.lol';
+      return isDirectWeb ? location.origin : 'https://blik.lol/blChat/';
     }
 
     function mediaUrl(u) {
@@ -2650,7 +2650,7 @@ body {
     const saved = (localStorage.getItem("myserv_server_url") || "").trim().replace(/\/+$/, "");
     if (/^https?:\/\//i.test(saved)) return saved;
     const ok = (location.protocol === "http:" || location.protocol === "https:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
-    return ok ? location.origin : "https://blik.lol";
+    return ok ? location.origin : "https://blik.lol/blChat/";
   };
   const api = async (act, body = null) => {
     const opt = { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + getTok() } };
