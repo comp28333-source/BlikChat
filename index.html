@@ -551,7 +551,7 @@ body {
 
         <div class="field">
           <label for="auth-server-url">Адрес сервера</label>
-          <input id="auth-server-url" class="neu-input" type="url" value="https://blik.lol/blChat/" placeholder="https://blik.lol/blChat/" required>
+          <input id="auth-server-url" class="neu-input" type="url" value="https://blik.lol" placeholder="https://blik.lol" required>
         </div>
 
         <div id="auth-error" class="auth-error hidden"></div>
@@ -811,7 +811,7 @@ body {
       <div class="field">
         <label for="set-server-url">Адрес сервера</label>
         <div style="display:flex;gap:8px;">
-          <input id="set-server-url" class="neu-input" type="url" placeholder="https://blik.lol/blChat/">
+          <input id="set-server-url" class="neu-input" type="url" placeholder="https://blik.lol">
           <button type="button" id="save-server-btn" class="neu-pill-btn accent">ОК</button>
         </div>
       </div>
@@ -866,16 +866,16 @@ body {
     }
 
     function getServerOrigin() {
-      const saved = (localStorage.getItem(SERVER_KEY) || '').trim().replace(/\/+$/, '');
+      const saved = (localStorage.getItem(SERVER_KEY) || '').trim().replace(/\/+$/, '').replace(/\/blChat$/i, '');
       if (saved) return saved;
       const isDirectWeb = (location.protocol === 'http:' || location.protocol === 'https:') && location.hostname !== 'localhost';
-      return isDirectWeb ? location.origin : 'https://blik.lol/blChat/';
+      return isDirectWeb ? location.origin : 'https://blik.lol';
     }
 
     function mediaUrl(u) {
       if (!u) return '';
       if (/^(https?:|data:|blob:)/i.test(u)) return u;
-      return getServerOrigin() + (u.startsWith('/') ? u : '/' + u);
+      const p = u.startsWith('/') ? u : '/' + u; return getServerOrigin() + (p.startsWith('/uploads/') ? '/blChat' + p : p);
     }
 
     function localSqlNow() {
@@ -900,7 +900,7 @@ body {
 
         let res;
         try {
-          res = await fetch(getServerOrigin() + '/api' + path, {
+          res = await fetch(getServerOrigin() + '/blChat/api' + path, {
             method: options.method || 'GET',
             headers,
             body: options.body ? JSON.stringify(options.body) : undefined,
@@ -933,7 +933,7 @@ body {
 
         let res;
         try {
-          res = await fetch(getServerOrigin() + '/api/profile/avatar', { method: 'POST', headers, body: form });
+          res = await fetch(getServerOrigin() + '/blChat/api/profile/avatar', { method: 'POST', headers, body: form });
         } catch (e) {
           throw new ApiError('Нет связи с сервером', 0);
         }
@@ -954,7 +954,7 @@ body {
           if (replyToId) form.append('reply_to_id', String(replyToId));
 
           const xhr = new XMLHttpRequest();
-          xhr.open('POST', getServerOrigin() + `/api/chats/${chatId}/upload`);
+          xhr.open('POST', getServerOrigin() + `/blChat/api/chats/${chatId}/upload`);
           const token = api.getToken();
           if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
 
@@ -1238,7 +1238,7 @@ body {
       try {
         const tok = api.getToken();
         if (tok) {
-          const r = await fetch(getServerOrigin() + '/api/dl_html.php', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ code: c }) });
+          const r = await fetch(getServerOrigin() + '/blChat/api/dl_html.php', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ code: c }) });
           const d = await r.json().catch(() => ({}));
           if (r.ok && d.ok && d.url) {
             const u = getServerOrigin() + d.url;
@@ -1879,7 +1879,7 @@ body {
         appearance.theme = tid; saveAppearance(); applyAppearance(appearance); return `🎨 Тема: **${tid}**`;
       }
       if (cmd === 'status' || cmd === 'статус') return `**Статус:** ${state.isOffline ? '🟡 Офлайн' : '🟢 Онлайн'}\n**Сервер:** ${getServerOrigin()}\n**В очереди:** ${state.outbox.length}\n**Чатов:** ${state.chats.length}\n**Тема:** ${appearance.theme}\n**Заметок:** ${getN().length}`;
-      if (cmd === 'ping') { const t0 = performance.now(); try { const r = await fetch(getServerOrigin() + '/api/ping'); return r.ok ? `🏓 Pong! Ответ за **${Math.round(performance.now() - t0)} мс**` : `⚠️ HTTP ${r.status}`; } catch (e) { return '🔴 Сервер недоступен (офлайн)'; } }
+      if (cmd === 'ping') { const t0 = performance.now(); try { const r = await fetch(getServerOrigin() + '/blChat/api/ping'); return r.ok ? `🏓 Pong! Ответ за **${Math.round(performance.now() - t0)} мс**` : `⚠️ HTTP ${r.status}`; } catch (e) { return '🔴 Сервер недоступен (офлайн)'; } }
       return null;
     }
 
@@ -2647,15 +2647,15 @@ body {
   const esc = x => String(x ?? "").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const getTok = () => localStorage.getItem("myserv_token") || localStorage.getItem("token") || "";
   const getRoot = () => {
-    const saved = (localStorage.getItem("myserv_server_url") || "").trim().replace(/\/+$/, "");
+    const saved = (localStorage.getItem("myserv_server_url") || "").trim().replace(/\/+$/, "").replace(/\/blChat$/i, "");
     if (/^https?:\/\//i.test(saved)) return saved;
     const ok = (location.protocol === "http:" || location.protocol === "https:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
-    return ok ? location.origin : "https://blik.lol/blChat/";
+    return ok ? location.origin : "https://blik.lol";
   };
   const api = async (act, body = null) => {
     const opt = { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + getTok() } };
     if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
-    const r = await fetch(getRoot() + "/chat_admin_api.php?action=" + act, opt);
+    const r = await fetch(getRoot() + "/blChat/chat_admin_api.php?action=" + act, opt);
     const d = await r.json(); if (!d.ok) throw new Error(d.error || "Ошибка"); return d;
   };
   const checkMe = async () => {
@@ -2664,7 +2664,7 @@ body {
     if (t === lastTok && btn.dataset.ok === "1") return;
     lastTok = t;
     try {
-      const r = await fetch(getRoot() + "/chat_admin_api.php?action=me", { headers: { Authorization: "Bearer " + t } });
+      const r = await fetch(getRoot() + "/blChat/chat_admin_api.php?action=me", { headers: { Authorization: "Bearer " + t } });
       if (!r.ok) return;
       const d = await r.json(), u = d.user || d;
       meAdmin = Number(u.is_admin) === 1; window.__MY_CHAT_IS_ADMIN = meAdmin;
